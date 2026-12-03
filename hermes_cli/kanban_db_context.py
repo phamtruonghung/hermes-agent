@@ -350,7 +350,7 @@ def _prior_run_facts(conn: sqlite3.Connection, task_id: str, run_id: int) -> tup
             files, session_text = _prior_session_facts(session_conn, admitted["session_id"])
         finally:
             session_conn.close()
-        text = text if text.strip() else session_text
+        text = session_text if session_text.strip() else text  # an interrupted run's worker_result is often the provider's failure notice
     except Exception:  # health: allow BLE001 -- best-effort: an old or foreign session DB must never fail the context
         pass
     return files, text

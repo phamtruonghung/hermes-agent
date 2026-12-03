@@ -184,13 +184,24 @@ def test_resume_handoff_lists_session_edits_and_last_output(conn, tmp_path):
     assert "halfway: b.py patched, tests next" in block
 
 
-def test_resume_handoff_prefers_worker_result_last_output(conn, tmp_path):
+def test_resume_handoff_falls_back_to_worker_result_without_session_text(conn, tmp_path):
     tid = _card(conn, workspace_kind="scratch")
-    _admit(conn, tid, _session_db(tmp_path / "state.db", _EDIT_ROWS), last_output="FINAL-FROM-RESULT")
+    _admit(conn, tid, _session_db(tmp_path / "state.db", _EDIT_ROWS[:1]), last_output="FINAL-FROM-RESULT")
     _interrupt(conn, tid, outcome="reclaimed")
     assert kb.claim_task(conn, tid) is not None
     ctx = kb.build_worker_context(conn, tid)
-    assert "FINAL-FROM-RESULT" in ctx and "halfway: b.py" not in ctx
+    assert "- Last output: FINAL-FROM-RESULT" in ctx
+
+
+def test_rate_limited_retry_shows_session_text_not_quota_notice(conn, tmp_path):
+    tid = _card(conn, workspace_kind="scratch")
+    _admit(conn, tid, _session_db(tmp_path / "state.db", _EDIT_ROWS),
+           last_output="Provider rate-limited every one of 3 attempts; giving up")
+    _interrupt(conn, tid, outcome="rate_limited")
+    assert kb.claim_task(conn, tid) is not None
+    ctx = kb.build_worker_context(conn, tid)
+    assert "- Last output: halfway: b.py patched, tests next" in ctx
+    assert "rate-limited every one of 3 attempts" not in ctx
 
 
 def test_resume_handoff_survives_missing_session_db(conn, tmp_path):
